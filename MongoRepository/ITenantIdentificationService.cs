@@ -1,4 +1,4 @@
-﻿namespace MongoRepository
+namespace MongoRepository
 {
     public interface ITenantIdentificationService
     {

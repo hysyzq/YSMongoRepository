@@ -1,66 +1,71 @@
+using Microsoft.Extensions.Configuration;
 using MongoRepository.Sample.Repositories;
 using MongoRepository.Sample.Services;
 
-namespace MongoRepository.Sample
+namespace MongoRepository.Sample;
+
+public class Program
 {
-    public class Program
+    public static void Main(string[] args)
     {
-        public static void Main(string[] args)
-        {
-            var builder = WebApplication.CreateBuilder(args);
+        var builder = WebApplication.CreateBuilder(args);
 
-            // Add services to the container.
+        // Add services to the container.
 
-            builder.Services.AddControllers();
-            
+        builder.Services.AddControllers();
 
-            #region Basic setup
+        #region Basic setup
 
-            builder.Services.Configure<SampleOptions>(builder.Configuration.GetSection("SampleOptions"));
+        builder.Services.Configure<SampleOptions>(
+            builder.Configuration.GetSection("SampleOptions")
+        );
 
-            // Enable debug mode if you need:
-            var options = builder.Configuration.GetSection("SampleOptions").Get<SampleOptions>();
-            var debugSetting = new MongoTelemetrySettings() { EnableDebugMode = options.EnableDebugMode };
+        builder.Services.AddMongoClientFactory();
+        builder.Services.AddScoped<ISampleReadWriteRepository, SampleRepository>();
 
-            builder.Services.AddMongoClientFactory(debugSetting);
-            builder.Services.AddScoped<ISampleReadWriteRepository, SampleRepository>();
+        #endregion
 
-            #endregion
+        #region Multi-Tenant
 
-            #region Multi-Tenant
+        builder.Services.AddHttpContextAccessor(); // this httpContextAccessor just example how to map your auth.
+        builder.Services.AddScoped<
+            IMultiTenantIdentificationService,
+            MultiTenantIdentificationService
+        >();
+        builder.Services.AddScoped<IMultiTenantRepository, MultiTenantRepository>();
 
-            builder.Services.AddHttpContextAccessor(); // this httpContextAccessor just example how to map your auth.
-            builder.Services.AddScoped<IMultiTenantIdentificationService, MultiTenantIdentificationService>();
-            builder.Services.AddScoped<IMultiTenantRepository, MultiTenantRepository>();
+        #endregion
 
-            #endregion
+        #region Index Sample
 
-            #region Index Sample
+        builder.Services.AddScoped<IIndexSampleRepository, IndexSampleRepository>();
 
-            builder.Services.AddScoped<IIndexSampleRepository, IndexSampleRepository>();
+        #endregion
 
-            #endregion
-
-            #region Audit Sample
+        #region Audit Sample
 
 
-            builder.Services.AddScoped<IAuditSampleRepository, AuditSampleRepository>();
-            builder.Services.AddScoped<IAuditService, AuditService>();
+        builder.Services.AddScoped<IAuditSampleRepository, AuditSampleRepository>();
+        builder.Services.AddScoped<IAuditService, AuditService>();
 
-            #endregion
+        #endregion
 
-            var app = builder.Build();
+        #region Concurrency Sample
 
-            // Configure the HTTP request pipeline.
+        builder.Services.AddScoped<IConcurrencySampleRepository, ConcurrencySampleRepository>();
 
-            app.UseHttpsRedirection();
+        #endregion
 
-            app.UseAuthorization();
+        var app = builder.Build();
 
+        // Configure the HTTP request pipeline.
 
-            app.MapControllers();
+        app.UseHttpsRedirection();
 
-            app.Run();
-        }
+        app.UseAuthorization();
+
+        app.MapControllers();
+
+        app.Run();
     }
 }

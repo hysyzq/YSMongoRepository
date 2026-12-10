@@ -8,11 +8,6 @@ namespace MongoRepository
     public interface IMongoClientFactory
     {
         /// <summary>
-        /// The telemetry settings in use
-        /// </summary>
-        MongoTelemetrySettings Settings { get; }
-
-        /// <summary>
         /// Get client with MongoClientSettings
         /// </summary>
         /// <param name="clientSettings"></param>

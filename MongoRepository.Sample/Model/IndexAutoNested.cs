@@ -1,4 +1,4 @@
-﻿namespace MongoRepository.Sample.Model
+namespace MongoRepository.Sample.Model
 {
     public class IndexAutoNested
     {

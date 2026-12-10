@@ -1,4 +1,4 @@
-﻿namespace MongoRepository.Sample
+namespace MongoRepository.Sample
 {
     public class SampleOptions : MongoDbOptions
     {

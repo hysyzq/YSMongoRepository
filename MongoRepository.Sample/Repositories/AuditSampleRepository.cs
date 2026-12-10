@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 using MongoRepository.Sample.Model;
 
 namespace MongoRepository.Sample.Repositories

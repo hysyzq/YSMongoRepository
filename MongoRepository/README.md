@@ -1,127 +1,103 @@
-﻿# ⭐ Introduction 
-This is mongo repository.
-It has the following types of repository:  
-```
-                ReadOnlyRepository
-                      ↙    ↘
-CachedReadOnlyRepository   ReadWriteRepository
-                                    ↘
-                               ReadWriteWithAuditRepository
-```  
-# 📃 Key features
-    * Multi-tenant with prefix or suffix
-    * Lazy loading for database/collection/index
-    * Azure Application Insight Telemetry
-    * Support Read/Write Separation Replica sets
-    * Support pagination results
-    * Support auditing
-    * Support cache
-    * Support Queryable
-    * Auto index lazy check/creation
-    * Support Single Field Index
-    * Support Compound Index
-    * Support Geospatial Index
-    * Support Time-to-live Index (TTL)
-    * Support Nested Index
-    * Support Expression Index 
-    * Support Partial Index 
-    * Support write your Own customized Index (Eager index builder)
-# ▶️ Getting Started
-Install this nuget package to use it.
-1. create options class to extend MongoDbOptions for setting up MongoDB connection string
-```
-// Your Options class
-public class SampleOptions : MongoDbOptions {}
+# Ys.MongoRepository
+
+A MongoDB repository library for .NET applications. Version 2.0 targets **.NET 8 and .NET 10** and uses MongoDB.Driver 3.9.0.
+
+The NuGet package ID is `Ys.MongoRepository`; its C# namespace remains `MongoRepository`.
+
+## Features
+
+- Read-only and read/write repositories, with optional caching and auditing.
+- Pagination, filtering, sorting and cancellation tokens.
+- Optimistic concurrency support.
+- Database-level multi-tenancy and separate read/write connection strings.
+- Lazy collection and index initialization, including compound, geospatial, TTL, nested, partial and custom indexes.
+
+## Installation
+
+```sh
+dotnet add package Ys.MongoRepository --version 2.0.0
 ```
 
-``` 
-// Add to your appsettings.json
- "SampleOptions": {
-   "ReadWriteConnection": "mongodb://localhost:27017",  // ReadWrite endpoint.
-   "ReadOnlyConnection": "mongodb://localhost:27017",   // Read replica endpoint
-   "DefaultDatabase": "Sample"  //if not using attribute define database.
- }
+## Getting started
+
+The following example uses ASP.NET Core configuration and dependency injection.
+
+1. Define connection options:
+
+```csharp
+using MongoRepository;
+
+public class SampleOptions : MongoDbOptions { }
 ```
-2. in your entity class, implement `IEntity<KeyType>` eg. `IEntity<ObjectId>`, `IEntity<string>` etc..
-then add class level attribute
+
+Configure both connection strings. They may point to the same MongoDB instance:
+
+```json
+{
+  "SampleOptions": {
+    "ReadWriteConnection": "mongodb://localhost:27017",
+    "ReadOnlyConnection": "mongodb://localhost:27017",
+    "DefaultDatabase": "Sample"
+  }
+}
 ```
+
+2. Define an entity and repository:
+
+```csharp
+using Microsoft.Extensions.Options;
+using MongoDB.Bson;
+using MongoRepository;
+
 [EntityDatabase("SampleDatabase")]
 [EntityCollection("SampleCollection")]
 public class SampleEntity : IEntity<ObjectId>
 {
     public ObjectId Id { get; set; }
+    public string Name { get; set; } = string.Empty;
 
-    public string Name { get; set; }
-
-    public string ToDescription()
-    {
-        return $"This is a sample with {Id}";
-    }
+    public string ToDescription() => $"Sample {Id}: {Name}";
 }
-```
-3. Define your Repository. 
-```
-public interface ISampleReadWriteRepository : IReadWriteRepository<SampleEntity, ObjectId> {}
 
-public class SampleRepository : ReadWriteRepository<SampleEntity, ObjectId>, ISampleReadWriteRepository
+public interface ISampleRepository : IReadWriteRepository<SampleEntity, ObjectId> { }
+
+public class SampleRepository : ReadWriteRepository<SampleEntity, ObjectId>, ISampleRepository
 {
-    public SampleRepository(IOptions<SampleOptions> mongoOptions, IMongoClientFactory factory) 
-    : base(mongoOptions, factory) {}
+    public SampleRepository(IOptions<SampleOptions> options, IMongoClientFactory factory)
+        : base(options, factory) { }
 }
 ```
-4. Set start up.
-```
-builder.Services.Configure<SampleOptions>(builder.Configuration.GetSection("SampleOptions"));
+
+3. Register the options and repository:
+
+```csharp
+using MongoRepository;
+
+builder.Services.Configure<SampleOptions>(
+    builder.Configuration.GetSection("SampleOptions"));
 builder.Services.AddMongoClientFactory();
-builder.Services.AddScoped<ISampleReadWriteRepository, SampleRepository>();
-
+builder.Services.AddScoped<ISampleRepository, SampleRepository>();
 ```
 
-# 🐞 Debug in your own solution
-1. Remove the nuget package of `YSMongoRepository` from your project.
-2. In your project, `add project reference`, add `YSMongoRepository` into your project.
-3. Happy debugging 🤞
+See `MongoRepository.Sample` in the source repository for additional examples, including multi-tenancy, indexing, auditing and concurrency.
 
-# 🔑 Key feature introduce
-### ➡️ 1. Multi-tenant set up 
-Database level multi-tenant is supported by providing `ITenantIdentificationService`.
-In this `ITenantIdentificationService`, you need to implement your own logic to provide suffix or prefix.
-This repository will automaticaly create that database, collection and index for you with lazy-loading.
+## Application Insights
 
-Recommended way is to have an interface inherit from the `ITenantIdentificationService`, then implement your logic and pass into repository. (see example of `MultiTenantIdentificationService.cs` in Sample project) 
+The 2.0.0 main package does not require the Application Insights SDK or a `TelemetryClient`, and it does not provide the 1.x built-in MongoDB Application Insights telemetry. A separate optional integration is under development and is not part of the main package release.
 
-### ➡️ 2. Lazy loading for database/collection/index
-This repository will only Create/check the resource that you going to invoke.
-What are the benefits? 
-1. You don't need know the whole DB structure.
-1. Your service will not touch the DB you don't use.
-1. It will automatically create `Database`, `Collection` and `index` for you if resource is not there, especially in multi-tenant scenario.
+## Upgrading from 1.x
 
-### ➡️ 3. Azure Application Insight Telemetry
-In some scenarios below, you may be interested in what query you are using.
-* Would like to know what query is using to fetch data.
-* Would like to know how the query hit the index.
-* Would like to optimize the query. 
-Then you can do the following step:
-1. -> Go into your targeting azure application insight
-1. -> Go into Transaction search  ( you can also search in Logs )
-1. -> Find the dependency record for your mongo db transaction
-1. -> View the detail in the `command` session.
-1. -> Grab the `filter` part to your `compass` that you can use `Explain` to explore it.
+Version 2.0 is a major release with breaking changes:
 
-### ➡️ Support Read/Write Separation Replica sets
-To use Read/Write Separation, simplely just update your connection string:
-```
-"SampleOptions": {
-   "ReadWriteConnection": "mongodb://localhost:27017",  // ReadWrite endpoint.
-   "ReadOnlyConnection": "mongodb://localhost:27017",   // Read replica endpoint
-   "DefaultDatabase": "Sample"  //if not using attribute define database.
- }
-```
+- The package ID and `MongoRepository` namespace remain unchanged.
+- MongoDB.Driver moves from 2.28.0 to 3.9.0 and Microsoft.Extensions dependencies move to 10.0.0. Review your application's other dependencies and driver usage before upgrading.
+- Repository interfaces and method signatures have changed, including the addition of cancellation-token parameters. Rebuild consumers and update custom implementations and overrides.
+- Repository paging now uses MongoDB driver's `IFindFluent` APIs in place of the former queryable paging extension. Review any code that used the removed extension.
+- The main package no longer contains the previous `MongoTelemetry*` APIs. Applications using the 1.x Application Insights integration must plan their migration separately.
 
-### ➡️ Support pagination results
-This repository has built-in Pagination Result. Check out `PaginatedResult.cs`.
+Test upgrades against your application and MongoDB deployment before releasing them.
 
-### ➡️ Support auditing
-To use auditing feature, 
+## License
+
+MIT
 

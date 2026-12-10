@@ -1,103 +1,82 @@
 using System;
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
-using Microsoft.ApplicationInsights;
+using System.Threading;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using MongoDB.Driver.Core.Events;
 
-namespace MongoRepository
+namespace MongoRepository;
+
+/// <summary>
+/// Constructs mongo clients with application insights telemetry applied
+/// </summary>
+[ExcludeFromCodeCoverage]
+public class MongoClientFactory : IMongoClientFactory
 {
+    private readonly Action<MongoClientSettings>? _configure;
+
     /// <summary>
-    /// Constructs mongo clients with application insights telemetry applied
+    /// Client pool to keep the client singleton as recommended.
+    /// MongoClient is thread-safe
+    /// ref: https://mongodb.github.io/mongo-csharp-driver/2.9/reference/driver/connecting/#re-use
     /// </summary>
-    [ExcludeFromCodeCoverage]
-    public class MongoClientFactory : IMongoClientFactory
+    private readonly ConcurrentDictionary<string, Lazy<IMongoClient>> _clientPool = new();
+
+    /// <summary>
+    /// The telemetry settings in use
+    /// </summary>
+    public MongoClientFactory(Action<MongoClientSettings>? configure = null)
     {
-        private readonly TelemetryClient? _telemetryClient;
+        _configure = configure;
+    }
 
-        /// <summary>
-        /// Client pool to keep the client singleton as recommended.
-        /// MongoClient is thread-safe
-        /// ref: https://mongodb.github.io/mongo-csharp-driver/2.9/reference/driver/connecting/#re-use
-        /// </summary>
-        private readonly ConcurrentDictionary<string, IMongoClient> _clientPool = new ();
-        
-        /// <summary>
-        /// The telemetry settings in use
-        /// </summary>
-        public MongoTelemetrySettings Settings { get; }
+    /// <summary>
+    /// Construct a mongo client with telemetry applied
+    /// </summary>
+    /// <param name="clientSettings">The mongo client settings to use</param>
+    /// <returns>The client</returns>
+    public IMongoClient GetClient(MongoClientSettings clientSettings)
+    {
+        var key = clientSettings.ToString();
 
-        /// <summary>
-        /// Construct a factory
-        /// </summary>
-        /// <param name="telemetryClient">The telemetry client to send telemetry to</param>
-        /// <param name="settings">Telemetry settings</param>
-        public MongoClientFactory(
-            TelemetryClient? telemetryClient = null,
-            MongoTelemetrySettings? settings = null)
-        {
-            _telemetryClient = telemetryClient;
-            Settings = settings ?? new MongoTelemetrySettings();
-        }
-
-        /// <summary>
-        /// Construct a mongo client with telemetry applied
-        /// </summary>
-        /// <param name="clientSettings">The mongo client settings to use</param>
-        /// <returns>The client</returns>
-        public IMongoClient GetClient(MongoClientSettings clientSettings)
-        {
-            if (_telemetryClient != null)
-            {
-                var mongoApplicationInsightsTelemetry = new MongoTelemetry();
-                mongoApplicationInsightsTelemetry.Setup(clientSettings, _telemetryClient, Settings);
-            }
-            if (Settings.EnableDebugMode)
-            {
-                clientSettings.ClusterConfigurator = builder =>
+        var lazy = _clientPool.GetOrAdd(
+            key,
+            _ => new Lazy<IMongoClient>(
+                () =>
                 {
-                    builder.Subscribe<CommandStartedEvent>(e =>
-                    {
-                        Console.WriteLine($"Command: {e.CommandName}, Details: {e.Command.ToJson()}");
-                    });
-                };
-            }
-            var key = clientSettings.ToString();
-            if (!_clientPool.TryGetValue(key, out var client))
-            {
-                client = new MongoClient(clientSettings);
-                if (_telemetryClient != null)
-                {
-                    _clientPool.TryAdd(key, client);
-                }
-            }
-            return client;
-        }
+                    _configure?.Invoke(clientSettings);
 
-        /// <summary>
-        /// Construct a mongo client with telemetry applied
-        /// </summary>
-        /// <param name="connectionString">The connection string to use</param>
-        /// <returns>The client</returns>
-        public IMongoClient GetClient(string? connectionString)
-        {
-            if (string.IsNullOrWhiteSpace(connectionString))
-            {
-                throw new ArgumentNullException("connectionString");
-            }
-            return GetClient(
-                MongoClientSettings.FromConnectionString(connectionString));
-        }
+                    return new MongoClient(clientSettings);
+                },
+                LazyThreadSafetyMode.ExecutionAndPublication
+            )
+        );
 
-        /// <summary>
-        /// Construct a mongo client with telemetry applied
-        /// </summary>
-        /// <param name="mongoUrl">The connection string to use</param>
-        /// <returns>The client</returns>
-        public IMongoClient GetClient(MongoUrl mongoUrl)
+        return lazy.Value;
+    }
+
+    /// <summary>
+    /// Construct a mongo client with telemetry applied
+    /// </summary>
+    /// <param name="connectionString">The connection string to use</param>
+    /// <returns>The client</returns>
+    public IMongoClient GetClient(string? connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
         {
-            return GetClient(MongoClientSettings.FromUrl(mongoUrl));
+            throw new ArgumentNullException("connectionString");
         }
+        return GetClient(MongoClientSettings.FromConnectionString(connectionString));
+    }
+
+    /// <summary>
+    /// Construct a mongo client with telemetry applied
+    /// </summary>
+    /// <param name="mongoUrl">The connection string to use</param>
+    /// <returns>The client</returns>
+    public IMongoClient GetClient(MongoUrl mongoUrl)
+    {
+        return GetClient(MongoClientSettings.FromUrl(mongoUrl));
     }
 }

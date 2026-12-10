@@ -1,4 +1,4 @@
-﻿namespace MongoRepository.Sample.Services
+namespace MongoRepository.Sample.Services
 {
     public interface IMultiTenantIdentificationService : ITenantIdentificationService;
 
